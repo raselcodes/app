@@ -12,6 +12,10 @@ import { auth } from "./auth.js";
 const app = express();
 const PORT = process.env.PORT || 8000;
 
+// Behind Vercel's proxy: trust the first hop so Express/Better Auth see the
+// real https protocol and host (needed for Secure cross-site cookies).
+app.set("trust proxy", 1);
+
 // Safety net for async handlers (Express 4 does not forward rejected
 // promises to the error handler): log instead of letting Node kill the
 // serverless function, which Vercel surfaces as FUNCTION_INVOCATION_FAILED.
@@ -26,6 +30,9 @@ const allowedOrigins = new Set([
   "http://localhost:3001",
   "http://127.0.0.1:3000",
   "http://127.0.0.1:3001",
+  // Production frontend, explicit so credentialed CORS works even if
+  // CLIENT_URL/CLIENT_ORIGINS on Vercel still hold an older domain.
+  "https://client2-ten-eta.vercel.app",
   CLIENT,
   ...String(process.env.CLIENT_ORIGINS || "")
     .split(",")

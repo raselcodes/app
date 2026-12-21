@@ -73,6 +73,10 @@ const authConfig = {
     "http://127.0.0.1:3001",
     CLIENT_URL,
     ...extraOrigins,
+    // Production frontend (explicit, in addition to the wildcards below, so
+    // sign-in works even if CLIENT_URL/CLIENT_ORIGINS on Vercel still hold
+    // an older frontend domain).
+    "https://client2-ten-eta.vercel.app",
     // Vercel preview hostnames change per deploy (client2-<hash>-<team>);
     // wildcard patterns keep previews/production trusted without env updates.
     // Keep in sync with vercelPreviewOrigin in index.js.
@@ -81,6 +85,23 @@ const authConfig = {
     "https://client.vercel.app",
     "https://client-*.vercel.app",
   ],
+  // Frontend (client2-ten-eta.vercel.app) and backend
+  // (server2-n4uf.vercel.app) are different *sites* in production, so
+  // Better Auth's default SameSite=Lax session cookie is neither stored
+  // nor sent on cross-site fetch/XHR calls — signup/login succeeded but
+  // the app still looked logged-out. Cross-site cookies require
+  // SameSite=None + Secure (+ Partitioned for Chrome's CHIPS handling).
+  // Only apply this over HTTPS: on plain-http localhost a Secure/None
+  // cookie would be rejected, and same-site Lax works fine there.
+  advanced: SERVER_URL.startsWith("https://")
+    ? {
+        defaultCookieAttributes: {
+          sameSite: "none",
+          secure: true,
+          partitioned: true,
+        },
+      }
+    : {},
   emailAndPassword: { enabled: true },
   account: {
     accountLinking: {
