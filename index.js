@@ -6,11 +6,18 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import Stripe from "stripe";
 import multer from "multer";
 import { toNodeHandler } from "better-auth/node";
-import { db, collections, ensureIndexes } from "./db.js";
+import { db, collections, ensureIndexes, connectDb, configError } from "./db.js";
 import { auth } from "./auth.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
+
+// Safety net for async handlers (Express 4 does not forward rejected
+// promises to the error handler): log instead of letting Node kill the
+// serverless function, which Vercel surfaces as FUNCTION_INVOCATION_FAILED.
+process.on("unhandledRejection", (err) => {
+  console.error("Unhandled rejection:", err?.message || err);
+});
 const CLIENT = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
 const AUTH_BASE = (process.env.BETTER_AUTH_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
 
@@ -37,7 +44,11 @@ app.use(
 );
 app.use(express.json({ limit: "2mb" }));
 
-await ensureIndexes();
+// NOTE: no top-level `await` here. Connecting/indexing at import time made
+// any missing env var or unreachable MongoDB crash the whole function on
+// cold start (Vercel: 500 FUNCTION_INVOCATION_FAILED). Connection now happens
+// lazily per-request in dbReadyMiddleware below, with a warm-up attempt at
+// startup (bottom of file) that never blocks module load.
 
 const { users, products, orders, payments } = collections;
 
@@ -87,9 +98,58 @@ const safeUser = (u) => ({
   createdAt: u.createdAt || null,
 });
 
+// ---------- health / root (registered before the DB guard so they always answer) ----------
+app.get("/api/health", (_req, res) => {
+  if (configError || !auth) {
+    return res.status(503).json({
+      status: "error",
+      db: db ? db.databaseName : null,
+      message:
+        configError ||
+        "Better Auth is not configured (BETTER_AUTH_SECRET missing?). Set the server environment variables and redeploy.",
+    });
+  }
+  return res.json({ status: "ok", db: db.databaseName });
+});
+app.get("/", (_req, res) => res.json({ status: "Pizza & Pitha Marketplace API running" }));
+
+// ---------- DB-ready guard ----------
+// Lazily connects MongoDB (cached singleton, retries after failure) and runs
+// index creation once. Any configuration/connection problem returns a clear
+// 503 JSON here instead of crashing the function at cold start.
+let indexesReady = false;
+const dbReadyMiddleware = async (_req, res, next) => {
+  if (configError) return fail(res, 503, configError);
+  if (!auth) {
+    return fail(
+      res,
+      503,
+      "Server auth is not configured. Set BETTER_AUTH_SECRET (and MONGODB_URI) in the server environment variables, then redeploy."
+    );
+  }
+  try {
+    await connectDb();
+    if (!indexesReady) {
+      await ensureIndexes();
+      indexesReady = true;
+    }
+    return next();
+  } catch (err) {
+    console.error("Database connection failed:", err?.message);
+    return fail(
+      res,
+      503,
+      `Database unavailable right now (${err?.message}). If deployed on Vercel, check MONGODB_URI and MongoDB Atlas Network Access (allow 0.0.0.0/0 for Vercel's dynamic IPs), then redeploy.`
+    );
+  }
+};
+app.use(dbReadyMiddleware);
+
 // ---------- Better Auth (on Express, NOT a Next.js route) ----------
-app.all("/api/auth/*", toNodeHandler(auth));
-app.all("/api/auth", toNodeHandler(auth));
+if (auth) {
+  app.all("/api/auth/*", toNodeHandler(auth));
+  app.all("/api/auth", toNodeHandler(auth));
+}
 
 // ---------- auth middleware (Better Auth JWT -> fresh MongoDB user) ----------
 const JWKS = createRemoteJWKSet(new URL(`${AUTH_BASE}/api/auth/jwks`));
@@ -707,8 +767,8 @@ app.get("/api/stats", async (_req, res) => {
   ]);
   res.json({ totalProducts, vendors, totalOrders: await orders.countDocuments() });
 });
-app.get("/api/health", (_req, res) => res.json({ status: "ok", db: db.databaseName }));
-app.get("/", (_req, res) => res.json({ status: "Pizza & Pitha Marketplace API running" }));
+// GET /api/health and GET / are registered above, before dbReadyMiddleware,
+// so they answer even when MongoDB/env configuration is broken.
 
 // Fallback for relative OAuth callbackURLs from older/cached frontend bundles:
 // Better Auth resolves "/dashboard" against this API origin, and this server
@@ -723,6 +783,12 @@ app.use((err, _req, res, _next) => {
   if (res.headersSent) return;
   res.status(err?.status || 500).json({ success: false, message: err?.message || "Server error" });
 });
+
+// Warm the MongoDB connection without blocking module load (non-Vercel runs
+// listen immediately; Vercel connects lazily on the first request instead).
+connectDb()
+  .then(() => console.log("MongoDB connected"))
+  .catch((err) => console.error("Initial DB connection failed (will retry on request):", err?.message));
 
 if (!process.env.VERCEL) {
   app.listen(PORT, () => console.log(`Pizza & Pitha API listening on ${PORT} (auth at ${AUTH_BASE}/api/auth)`));

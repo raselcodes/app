@@ -49,7 +49,20 @@ if (googleClientId && !googleClientSecret) {
  * Same MongoDB singleton/client as the REST APIs -> no connection duplication.
  * Same BETTER_AUTH_SECRET as before -> existing sessions keep working.
  */
-export const auth = betterAuth({
+// On Vercel the local .env is not deployed, so MongoDB/BETTER_AUTH_SECRET can
+// be missing at cold start. Exporting `null` (instead of letting betterAuth
+// or the Mongo adapter throw during module load) lets index.js answer with a
+// clear 503 JSON naming the missing configuration instead of Vercel's opaque
+// 500 FUNCTION_INVOCATION_FAILED page.
+const authConfigured = Boolean(db && mongoClient && process.env.BETTER_AUTH_SECRET);
+if (!authConfigured) {
+  console.warn(
+    "[auth] Better Auth disabled: MongoDB and/or BETTER_AUTH_SECRET is not configured on the server. " +
+      "Set MONGODB_URI and BETTER_AUTH_SECRET in the server environment variables (Vercel dashboard for deployments), then redeploy/restart."
+  );
+}
+
+const authConfig = {
   baseURL: SERVER_URL,
   secret: process.env.BETTER_AUTH_SECRET || undefined,
   database: mongodbAdapter(db, { client: mongoClient }),
@@ -117,4 +130,6 @@ export const auth = betterAuth({
     },
   },
   plugins: [jwt()],
-});
+};
+
+export const auth = authConfigured ? betterAuth(authConfig) : null;
