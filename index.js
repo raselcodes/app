@@ -33,10 +33,18 @@ const allowedOrigins = new Set([
     .filter(Boolean),
 ]);
 
+// Vercel preview deployments get a fresh hostname per deploy
+// (client2-<hash>-<team>.vercel.app), so an exact-match env list breaks on
+// every preview ("Failed to fetch" in the browser). Our own frontend
+// projects' production + preview domains are allowed automatically;
+// anything else still needs CLIENT_URL / CLIENT_ORIGINS.
+const vercelPreviewOrigin = /^https:\/\/(client2|client)(-[a-z0-9]+)*\.vercel\.app$/i;
+const isAllowedOrigin = (origin) => allowedOrigins.has(origin) || vercelPreviewOrigin.test(origin);
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin)) callback(null, true);
+      if (!origin || isAllowedOrigin(origin)) callback(null, true);
       else callback(new Error("Origin not allowed"));
     },
     credentials: true,

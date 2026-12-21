@@ -73,6 +73,13 @@ const authConfig = {
     "http://127.0.0.1:3001",
     CLIENT_URL,
     ...extraOrigins,
+    // Vercel preview hostnames change per deploy (client2-<hash>-<team>);
+    // wildcard patterns keep previews/production trusted without env updates.
+    // Keep in sync with vercelPreviewOrigin in index.js.
+    "https://client2.vercel.app",
+    "https://client2-*.vercel.app",
+    "https://client.vercel.app",
+    "https://client-*.vercel.app",
   ],
   emailAndPassword: { enabled: true },
   account: {
