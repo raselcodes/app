@@ -77,9 +77,8 @@ const authConfig = {
     // sign-in works even if CLIENT_URL/CLIENT_ORIGINS on Vercel still hold
     // an older frontend domain).
     "https://client2-ten-eta.vercel.app",
-    // Vercel preview hostnames change per deploy (client2-<hash>-<team>);
-    // wildcard patterns keep previews/production trusted without env updates.
-    // Keep in sync with vercelPreviewOrigin in index.js.
+    "https://web.vercel.app",
+    "https://web-*.vercel.app",
     "https://client2.vercel.app",
     "https://client2-*.vercel.app",
     "https://client.vercel.app",
@@ -130,31 +129,18 @@ const authConfig = {
     : {},
   user: {
     additionalFields: {
-      // Client can never set role/premium at signup (input:false).
-      // Signup intent (user/vendor) is applied by the Express backend after
-      // signup through POST /api/users/me/set-role, which only allows
-      // user <-> vendor and never admin. Admin is promoted manually in MongoDB.
-      role: {
-        type: ["user", "vendor", "admin"],
-        required: false,
-        input: false,
-        defaultValue: "user",
-      },
-      // Spec field name:
-      premium: {
-        type: "boolean",
-        required: false,
-        input: false,
-        defaultValue: false,
-      },
-      // Legacy field used by the previous version of this project; kept in
-      // sync with `premium` by the backend so old documents keep working.
-      isPremium: {
-        type: "boolean",
-        required: false,
-        input: false,
-        defaultValue: false,
-      },
+      // Clients can never set role via signup payload (input:false). The
+      // Express backend applies Buy/Sell intent after signup via
+      // POST /api/users/me/set-role (user|sellers only, never admin).
+      role: { type: ["user", "seller", "vendor", "admin"], required: false, input: false, defaultValue: "user" },
+      sellerStatus: { type: ["pending", "approved", "rejected"], required: false, input: false },
+      businessName: { type: "string", required: false, input: false },
+      businessDescription: { type: "string", required: false, input: false },
+      phone: { type: "string", required: false, input: false },
+      address: { type: "string", required: false, input: false },
+      isBanned: { type: "boolean", required: false, input: false, defaultValue: false },
+      premium: { type: "boolean", required: false, input: false, defaultValue: false },
+      isPremium: { type: "boolean", required: false, input: false, defaultValue: false },
     },
   },
   plugins: [jwt()],
