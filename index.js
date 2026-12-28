@@ -517,5 +517,15 @@ app.get("/dashboard", (req,res)=>res.redirect(302,`${CLIENT}${req.originalUrl}`)
 
 app.use((err,_req,res,_next)=>{ console.error("Unhandled",err?.message); if(res.headersSent) return; res.status(err?.status||500).json({success:false,message:err?.message||"Server error"}); });
 connectDb().then(()=>console.log("MongoDB connected")).catch(e=>console.error("Initial DB failed (retry on request):",e?.message));
-if(!process.env.VERCEL) app.listen(PORT,()=>console.log(`Bechedaw API on ${PORT} (auth ${AUTH_BASE}/api/auth)`));
+if(!process.env.VERCEL){
+  const server=app.listen(PORT,()=>console.log(`Bechedaw API on ${PORT} (auth ${AUTH_BASE}/api/auth)`));
+  server.on("error",(e)=>{
+    if(e?.code==="EADDRINUSE"){
+      console.error(`\n[error] Port ${PORT} is already in use — another server is already running (this is the crash in the screenshot).`);
+      console.error(`[error] Stop it (Ctrl+C in its terminal, or run: Stop-Process -Id (Get-NetTCPConnection -LocalPort ${PORT} -State Listen).OwningProcess), then run 'npm run dev' again. Or set PORT=8001 in .env.`);
+      process.exit(1);
+    }
+    throw e;
+  });
+}
 export default app;
