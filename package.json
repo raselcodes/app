@@ -1,10 +1,11 @@
 {
-  "name": "sdep-server",
+  "name": "bechedaw-server",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "dev": "node --watch index.js"
+    "dev": "node --watch index.js",
+    "seed": "node seed.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
