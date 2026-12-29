@@ -15,7 +15,7 @@ app.set("trust proxy", 1);
 process.on("unhandledRejection", (e) => console.error("Unhandled rejection:", e?.message || e));
 const CLIENT = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
 const AUTH_BASE = (process.env.BETTER_AUTH_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
-const allowedOrigins = new Set(["http://localhost:3000","http://localhost:3001","http://127.0.0.1:3000","http://127.0.0.1:3001","https://web.vercel.app","https://client2-ten-eta.vercel.app",CLIENT,...String(process.env.CLIENT_ORIGINS||"").split(",").map(o=>o.trim().replace(/\/+$/,"")).filter(Boolean)]);
+const allowedOrigins = new Set(["http://localhost:3000","http://localhost:3001","http://127.0.0.1:3000","http://127.0.0.1:3001","https://web.vercel.app","https://web-blue-tau-40.vercel.app","https://client2-ten-eta.vercel.app",CLIENT,...String(process.env.CLIENT_ORIGINS||"").split(",").map(o=>o.trim().replace(/\/+$/,"")).filter(Boolean)]);
 const previewRe = /^https:\/\/(web|client2|client)(-[a-z0-9]+)*\.vercel\.app$/i;
 app.use(cors({ origin: (o, cb) => (!o || allowedOrigins.has(o) || previewRe.test(o)) ? cb(null,true) : cb(new Error("Origin not allowed")), credentials: true }));
 app.use(express.json({ limit: "2mb" }));

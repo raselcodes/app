@@ -77,6 +77,7 @@ const authConfig = {
     // sign-in works even if CLIENT_URL/CLIENT_ORIGINS on Vercel still hold
     // an older frontend domain).
     "https://client2-ten-eta.vercel.app",
+    "https://web-blue-tau-40.vercel.app",
     "https://web.vercel.app",
     "https://web-*.vercel.app",
     "https://client2.vercel.app",
